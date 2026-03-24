@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Game</title>
+		<style>
+			canvas {
+				border: 1px solid #000;
+				background-image: url("image/background.jpg");
+				background-size: cover;
+			}
+		</style>
+	</head>
+	<body>
+		<button id="startButton">Start</button>
+		<button id="restartButton" disabled>Restart</button>
+		<label for="timeSetting">Time Setting:</label>
+		<select id="timeSetting">
+			<option value="1">1 minute</option>
+			<option value="3">3 minutes</option>
+			<option value="4" selected>4 minutes</option>
+			<option value="6">6 minutes</option>
+		</select>
+		<canvas id="Canvas" width="1440" height="650"></canvas>
+
+		<!-- Volume controls -->
+		<label for="successVolume">Success Sound:</label>
+		<input type="range" id="successVolume" min="0" max="1" step="0.1" value="1" />
+		<label for="failVolume">Fail Sound:</label>
+		<input type="range" id="failVolume" min="0" max="1" step="0.1" value="1" />
+		<label for="finishVolume">Finish Sound:</label>
+		<input type="range" id="finishVolume" min="0" max="1" step="0.1" value="1" />
+		<label for="bgmVolume">BGM:</label>
+		<input type="range" id="bgmVolume" min="0" max="1" step="0.1" value="1" />
+
+		<script>
+			var canvas = document.getElementById("Canvas");
+			var context = canvas.getContext("2d");
+
+			var bugs = [];
+			var score = 0;
+			var gameDuration = 4 * 60 * 1000; // Default game duration: 4 minutes
+
+			var startButton = document.getElementById("startButton");
+			var restartButton = document.getElementById("restartButton");
+			var timeSetting = document.getElementById("timeSetting");
+
+			var successSound = new Audio("music/success.mp3");
+			var failSound = new Audio("music/fail.mp3");
+			var finishSound = new Audio("music/finish.mp3");
+			var bgm = new Audio("music/bgm.mp3");
+
+			// Get volume controls
+			var successVolumeControl = document.getElementById("successVolume");
+			var failVolumeControl = document.getElementById("failVolume");
+			var finishVolumeControl = document.getElementById("finishVolume");
+			var bgmVolumeControl = document.getElementById("bgmVolume");
+
+			// Update the volume of audio elements when volume controls change
+			successVolumeControl.addEventListener("input", function () {
+				successSound.volume = parseFloat(successVolumeControl.value);
+			});
+
+			failVolumeControl.addEventListener("input", function () {
+				failSound.volume = parseFloat(failVolumeControl.value);
+			});
+
+			finishVolumeControl.addEventListener("input", function () {
+				finishSound.volume = parseFloat(finishVolumeControl.value);
+			});
+
+			bgmVolumeControl.addEventListener("input", function () {
+				bgm.volume = parseFloat(bgmVolumeControl.value);
+			});
+
+			function drawScore() {
+				context.font = "20px Arial";
+				context.fillStyle = "black";
+				context.fillText("Score: " + score, 10, 30);
+			}
+
+			function updateScore(value) {
+				score += value;
+				if (value > 0) {
+					successSound.play();
+				} else if (value < 0) {
+					failSound.play();
+				}
+			}
+
+			function Bug(x, y) {
+				this.x = x;
+				this.y = y;
+				this.radius = 6;
+				this.growingTime = 5000; // 5 seconds
+				this.colorChangeTime = 3000; // 3 seconds
+				this.stayTime = 4000; // 4 seconds
+				this.movementTime = 6000; // 6 seconds
+				this.speed = canvas.height / this.movementTime;
+
+				this.draw = function () {
+					context.beginPath();
+					context.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+					context.fillStyle = this.color;
+					context.fill();
+					context.closePath();
+				};
+
+				this.update = function (deltaTime) {
+					if (this.growingTime > 0) {
+						this.radius = 6 + 14 * (1 - this.growingTime / 5000); // grow from 6px to 20px
+						this.growingTime -= deltaTime;
+					} else if (this.colorChangeTime > 0) {
+						var gradient = context.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+						gradient.addColorStop(0, "yellow");
+						gradient.addColorStop(1, "red");
+						this.color = gradient;
+						this.colorChangeTime -= deltaTime;
+					} else if (this.stayTime > 0) {
+						this.stayTime -= deltaTime;
+					} else if (this.y > 0) {
+						this.y -= this.speed * deltaTime;
+					} else {
+						this.reset();
+					}
+				};
+
+				this.reset = function () {
+					this.x = Math.random() * canvas.width;
+					this.y = canvas.height;
+					this.radius = 6;
+					this.growingTime = 5000;
+					this.colorChangeTime = 3000;
+					this.stayTime = 4000;
+					this.movementTime = 6000;
+					this.speed = canvas.height / this.movementTime;
+					this.color = "yellow";
+				};
+
+				this.color = "yellow";
+			}
+
+			function drawBugs() {
+				if (bugs.length > 0) {
+					for (var i = 0; i < bugs.length; i++) {
+						context.save(); // Save the current context state
+						context.beginPath();
+						context.arc(bugs[i].x, bugs[i].y, bugs[i].radius, 0, Math.PI * 2);
+						context.fillStyle = bugs[i].color;
+						context.fill();
+						context.closePath();
+						context.restore(); // Restore the saved context state
+					}
+				}
+			}
+
+			function updateBugs(deltaTime) {
+				for (var i = 0; i < bugs.length; i++) {
+					bugs[i].update(deltaTime);
+
+					// Check collision with handle
+					var handleX = x + (isFlipped ? -180 : 50);
+					var handleY = y + 80;
+					var handleWidth = isFlipped ? 130 : 3;
+					var handleHeight = 80;
+
+					if (bugs[i].x >= handleX && bugs[i].x <= handleX + handleWidth && bugs[i].y >= handleY && bugs[i].y <= handleY + handleHeight) {
+						updateScore(1);
+						bugs.splice(i, 1);
+						i--;
+						continue;
+					}
+
+					// Check collision with net
+					var netX = x + (isFlipped ? -160 - 30 : 160 - 30);
+					var netY = y + 20 - 30;
+					var netRadius = 30;
+
+					var dx = bugs[i].x - netX;
+					var dy = bugs[i].y - netY;
+					var distance = Math.sqrt(dx * dx + dy * dy);
+
+					if (distance < netRadius) {
+						updateScore(1);
+						bugs.splice(i, 1);
+						i--;
+						continue;
+					}
+
+					// Check collision with stickman
+					if (bugs[i].x >= x - 30 && bugs[i].x <= x + 30 && bugs[i].y >= y - 30 && bugs[i].y <= y + 230) {
+						updateScore(-1);
+						bugs.splice(i, 1);
+						i--;
+					}
+				}
+			}
+
+			function spawnBug() {
+				var x = Math.random() * canvas.width;
+				var y = canvas.height;
+				var bug = new Bug(x, y);
+				bugs.push(bug);
+			}
+
+			setInterval(spawnBug, 3000); // Spawn a new bug every 3 seconds
+
+			var lastTimestamp = performance.now();
+
+			function animate() {
+				var timestamp = performance.now();
+				var deltaTime = timestamp - lastTimestamp;
+				lastTimestamp = timestamp;
+
+				drawStickman();
+				drawBugs();
+				drawScore();
+				updateBugs(deltaTime);
+
+				requestAnimationFrame(animate);
+			}
+
+			function startGame() {
+				startButton.disabled = true;
+				restartButton.disabled = false;
+
+				score = 0;
+				bugs = [];
+				lastTimestamp = performance.now();
+
+				gameDuration = parseInt(timeSetting.value) * 60 * 1000;
+
+				// Remove game over message and final score if they exist
+				var gameOverMessage = document.getElementById("gameOverMessage");
+				var finalScore = document.getElementById("finalScore");
+				if (gameOverMessage) {
+					gameOverMessage.remove();
+				}
+				if (finalScore) {
+					finalScore.remove();
+				}
+
+				requestAnimationFrame(animate);
+
+				setTimeout(endGame, gameDuration);
+
+				x = 700;
+				y = 260;
+
+				bgm.play();
+			}
+
+			function endGame() {
+				startButton.disabled = false;
+				restartButton.disabled = true;
+
+				context.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+
+				// Create a game over message element
+				var gameOverMessage = document.createElement("div");
+				gameOverMessage.id = "gameOverMessage"; // Add id attribute
+				gameOverMessage.style.position = "absolute";
+				gameOverMessage.style.top = "30%";
+				gameOverMessage.style.left = "50%";
+				gameOverMessage.style.transform = "translate(-50%, -50%)";
+				gameOverMessage.style.fontFamily = "Arial";
+				gameOverMessage.style.fontSize = "40px";
+				gameOverMessage.style.color = "black";
+				gameOverMessage.innerText = "Game Over";
+
+				// Create a final score element
+				var finalScore = document.createElement("div");
+				finalScore.id = "finalScore"; // Add id attribute
+				finalScore.style.position = "absolute";
+				finalScore.style.top = "40%";
+				finalScore.style.left = "50%";
+				finalScore.style.transform = "translate(-50%, -50%)";
+				finalScore.style.fontFamily = "Arial";
+				finalScore.style.fontSize = "20px";
+				finalScore.style.color = "black";
+				finalScore.innerText = "\nFinal Score: " + score;
+
+				// Append the elements to the document body
+				document.body.appendChild(gameOverMessage);
+				document.body.appendChild(finalScore);
+
+				finishSound.play();
+				bgm.pause();
+				bgm.currentTime = 0;
+			}
+
+			function restartGame() {
+				startGame();
+			}
+
+			requestAnimationFrame(animate);
+
+			// Initial position of the stickman
+			var x = 700;
+			var y = 260;
+			var isFlipped = false;
+			var isRotating = false;
+			var rotationAngle = 0;
+
+			function drawStickman() {
+				context.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+
+				context.save(); // Save the current context state
+
+				if (isFlipped) {
+					context.translate(x + 30, y); // Translate to the right edge of the stickman
+					context.scale(-1, 1); // Flip the stickman horizontally
+				} else {
+					context.translate(x, y); // Translate to the position of the stickman
+				}
+
+				//head
+				context.beginPath();
+				context.fillStyle = "bisque"; // #ffe4c4
+				context.arc(0, 0, 30, 0, Math.PI * 2, true); // draw circle for head
+				context.fill();
+
+				//smile
+				context.beginPath();
+				context.strokeStyle = "red"; // color
+				context.lineWidth = 3;
+				context.arc(0, 0, 20, 0, Math.PI, false); // draw semicircle for smiling
+				context.stroke();
+
+				// eyes
+				context.beginPath();
+				context.fillStyle = "green"; // color
+				context.arc(-10, -5, 3, 0, Math.PI * 2, true); // draw left eye
+				context.fill();
+				context.arc(10, -5, 3, 0, Math.PI * 2, true); // draw right eye
+				context.fill();
+
+				// body
+				context.beginPath();
+				context.moveTo(0, 30);
+				context.lineTo(0, 130);
+				context.strokeStyle = "navy";
+				context.stroke();
+
+				// arms
+				context.beginPath();
+				context.strokeStyle = "#0000ff"; // blue
+				context.moveTo(0, 30);
+				context.lineTo(50, 80);
+				context.stroke();
+
+				// legs
+				context.beginPath();
+				context.strokeStyle = "orange";
+				context.moveTo(0, 130);
+				context.lineTo(-50, 230);
+				context.moveTo(0, 130);
+				context.lineTo(50, 230);
+				context.stroke();
+
+				// handle
+				context.save(); // Save the current context state for handle rotation
+
+				if (isRotating) {
+					var handleRotationCenterX = 50;
+					var handleRotationCenterY = 80;
+					context.translate(handleRotationCenterX, handleRotationCenterY);
+					context.rotate((rotationAngle * Math.PI) / 180);
+					context.translate(-handleRotationCenterX, -handleRotationCenterY);
+				}
+
+				context.beginPath();
+				context.strokeStyle = "black";
+				context.moveTo(180, 0);
+				context.lineTo(50, 80);
+				context.stroke();
+
+				context.restore(); // Restore the saved context state
+
+				// net
+				context.save(); // Save the current context state for net rotation
+
+				if (isRotating) {
+					var netRotationCenterX = 50;
+					var netRotationCenterY = 80;
+					context.translate(netRotationCenterX, netRotationCenterY);
+					context.rotate((rotationAngle * Math.PI) / 180);
+					context.translate(-netRotationCenterX, -netRotationCenterY);
+				}
+
+				context.beginPath();
+				context.arc(160, 20, 30, 0.9 * Math.PI, 1.76 * Math.PI);
+				context.strokeStyle = "black";
+				context.lineWidth = 3;
+				context.stroke();
+
+				context.restore(); // Restore the saved context state
+
+				context.restore(); // Restore the saved context state
+			}
+
+			function moveStickman(event) {
+				const stepSize = 20;
+
+				switch (event.keyCode) {
+					case 37: // Left arrow key
+						if (x > 30) {
+							x -= stepSize;
+							isFlipped = true;
+						}
+						break;
+					case 38: // Up arrow key
+						if (y > 30) {
+							y -= stepSize;
+						}
+						break;
+					case 39: // Right arrow key
+						if (x < canvas.width - 30) {
+							x += stepSize;
+							isFlipped = false;
+						}
+						break;
+					case 40: // Down arrow key
+						if (y < canvas.height - 230) {
+							y += stepSize;
+						}
+						break;
+					case 32: // Spacebar key
+						rotateHandleAndNet();
+						break;
+				}
+
+				drawStickman();
+			}
+
+			function rotateHandleAndNet() {
+				if (!isRotating) {
+					isRotating = true;
+					rotationAngle = 45;
+
+					setTimeout(function () {
+						isRotating = false;
+						rotationAngle = 0;
+						drawStickman();
+					}, 2000);
+				}
+			}
+
+			drawStickman(); // Initial drawing
+
+			// Add event listener for keyboard arrow key presses
+			window.addEventListener("keydown", moveStickman);
+
+			// Add event listeners for buttons
+			startButton.addEventListener("click", startGame);
+			restartButton.addEventListener("click", restartGame);
+		</script>
+	</body>
+</html>

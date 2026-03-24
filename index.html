@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Wakatipu Boat Adventure</title>
+		<style>
+			#imageContainer {
+				width: 100%;
+				height: 655px;
+				overflow: hidden;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+			ul {
+				list-style-type: none;
+				margin: 0;
+				padding: 0;
+				overflow: hidden;
+				background-color: #333;
+			}
+			li {
+				float: left;
+			}
+			li a {
+				display: block;
+				color: white;
+				text-align: center;
+				padding: 14px 16px;
+				text-decoration: none;
+			}
+			li a:hover {
+				background-color: #111;
+			}
+		</style>
+		<script>
+			// JavaScript
+			window.addEventListener("DOMContentLoaded", function () {
+				var imageContainer = document.getElementById("imageContainer");
+				var images = imageContainer.getElementsByTagName("img");
+				var currentIndex = 0;
+
+				function showImage(index) {
+					for (var i = 0; i < images.length; i++) {
+						images[i].style.display = "none";
+					}
+					images[index].style.display = "block";
+				}
+
+				function rotateImage() {
+					currentIndex = (currentIndex + 1) % images.length;
+					showImage(currentIndex);
+				}
+
+				setInterval(rotateImage, 3000);
+			});
+		</script>
+	</head>
+	<body>
+		<div id="imageContainer">
+			<img src="image/cruise1.png" alt="Image 1" />
+			<img src="image/cruise2.png" alt="Image 2" />
+			<img src="image/cruise3.png" alt="Image 3" />
+		</div>
+		<ul>
+			<li><a class="active" href="OnlineBookingBoat.html">Book Boat</a></li>
+			<li><a href="game.html">Play Game</a></li>
+			<li><a href="WireframeOfProject2.pdf">Documentation Part1</a></li>
+			<li><a href="game.pdf">Documentation Part2</a></li>
+		</ul>
+	</body>
+</html>

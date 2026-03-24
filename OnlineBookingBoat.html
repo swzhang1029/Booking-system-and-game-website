@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wakatipu Boat Adventure</title>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.4/jquery.min.js"></script>
+    <script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js"></script>
+    <link rel="stylesheet" href="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/themes/smoothness/jquery-ui.css">
+    <script>
+        $(document).ready(function(){
+            let images = ["image/cruise1.png", "image/cruise2.png", "image/cruise3.png"];
+            let currentPic = 0;
+            setInterval(switchImages, 2500);
+            function switchImages()
+            {
+                $("#scenery").attr("src", images[currentPic]);
+                currentPic++;
+                if(currentPic >= images.length)
+                    currentPic = 0;
+            }
+
+            //only today and next 4 days available
+            var numberOfDays = 5;
+            var availableDates = getAvailableDates(numberOfDays);
+            if(availableDates.length > 0)
+                $("#datepicker").val(availableDates[0]);
+            // alert(availableDates[0]);
+            
+            $('#datepicker').datepicker({
+                dateFormat: 'yy-mm-dd',
+                beforeShowDay: function(date) {
+                var dateString = $.datepicker.formatDate('yy-mm-dd', date);
+                return [availableDates.indexOf(dateString) !== -1];
+                }
+            });
+
+            function getAvailableDates(numberOfDays) {
+                var availableDates = [];
+                
+                for (var i = 0; i < numberOfDays; i++) {
+                        var date = new Date();
+                        date.setDate(date.getDate() + i);
+                        var dateString = formatDate(date);
+                        availableDates.push(dateString);
+                    }
+                
+                return availableDates;
+            }
+
+            function formatDate(date) {
+                var year = date.getFullYear();
+                var month = ('0' + (date.getMonth() + 1)).slice(-2);//month is 0-based, so plus 1
+                var day = ('0' + date.getDate()).slice(-2);
+                
+                return year + '-' + month + '-' + day;
+            }
+
+            function getWeatherInfo(city)
+            {
+                $.getJSON("http://api.openweathermap.org/data/2.5/weather?q=" + city + "&appid=39d7446e1964451a5fc620f178f0baf7", function(data) {
+                let celsius = (data.main.temp - 272.15).toString();
+                $("#temperature").text(celsius.substr(0, celsius.indexOf(".")) + "°C");
+                $("#weatherImg").attr({src: "http://openweathermap.org/img/w/" +data.weather[0].icon+".png", width: 30, height: 30});
+                });
+            }
+
+            //get WeatherInformation
+            getWeatherInfo("Auckland");
+
+            let pages=["#page1", "#page2", "#page3"];
+            let currentPage = 0;
+            $("#next").click(function(){
+                if(checkInputsForCurrentPage() == false)
+                    return;
+                currentPage++;
+                if(currentPage >= pages.length -1)
+                {
+                    $("#next").css("display", "none");
+                    $("#confirmOrder").css("display", "block");
+                }
+                setPagesVisibility(currentPage);
+                $("#previous").css("display", "block");
+
+            })
+            $("#previous").click(function(){
+                currentPage--;
+                if(currentPage <= 0)
+                {                   
+                    currentPage = 0;
+                    $("#previous").css("display", "none");
+                }
+                setPagesVisibility(currentPage);
+                $("#next").css("display", "block");
+                $("#confirmOrder").css("display", "none");
+            })
+
+            function setPagesVisibility(currentPage)
+            {
+                for(let i = 0; i < pages.length; i++)
+                {
+                    if(i == currentPage)
+                        $(pages[i]).css("display", "block");
+                    else
+                        $(pages[i]).css("display", "none");
+                }
+            }
+            $("#confirmOrder").click(function(){
+                //make other pages invisible
+                setPagesVisibility(-1);
+                //make the buttons invisible
+                $("#previous").css("display", "none");
+                $("#confirmOrder").css("display", "none");
+
+                setOrderForm();
+                $("#orderForm").css("display", "flex");
+                $("#closeOrder").css("display", "block");
+                //submit order
+                submitOrder();
+                //reset(update) page
+                updateDeparturePage();
+                updateBoatPage();
+                updateMenuPage();
+            })
+
+            $("#closeOrder").click(function(){
+                $("#orderForm").css("display", "none");
+                $("#closeOrder").css("display", "none");
+
+                if(pages[currentPage] == "#page3")
+                {
+                    $("#previous").css("display", "block");
+                    $("#confirmOrder").css("display", "block");
+                }
+                setPagesVisibility(currentPage);
+                
+            })
+            
+            function setOrderForm()
+            {
+                $("#timeForSummary").text("time:  " + $("#datepicker").val() + "  " + $("#departureTime").val());
+                $("#numOfPeopleForSummary").text("number of people:  " + $("#NumberOfPeople").val());
+                $("#boatNameForSummary").text("boat name:  " + $("#boat").val());
+                $("#selectedSeatForSummary").text("seat number:  " + tempBookingInfo.selectedSeatsToString($("#boat").val()));
+                let seatPrice = tempBookingInfo.getSeatsTotalPrice($("#boat").val())
+                $("#ticketPriceForSummary").text("ticket price:  " + "$" + seatPrice.toString());
+
+                let foodListElement = $("#foodListForSummary");
+                foodListElement.empty();
+                let menuItemsPrice = tempBookingInfo.getMenuItemsTotalPrice();
+                if(menuItemsPrice <= 0)
+                {
+                    foodListElement.append($('<p>').text("none"));
+                }
+                else
+                {
+                    for(let i = 0; i < tempBookingInfo.bookInfo.Food.length; i++)
+                    {
+                        foodListElement.append($('<span>').text(tempBookingInfo.bookInfo.Food[i].foodName + "       "));
+                        let count = tempBookingInfo.bookInfo.Food[i].count;
+                        foodListElement.append($('<span>').text("x" + count.toString() + "      "));
+                        foodListElement.append($('<span>').text("$" + (tempBookingInfo.bookInfo.Food[i].price *  count).toString()));
+                        foodListElement.append($('<p>'));
+
+                    }
+                    foodListElement.append($('<span>').text("food price:  " + "$" + menuItemsPrice.toString()));
+                }
+                $("#totalPriceForSummary").text("Total:  " + "$" + (seatPrice + menuItemsPrice).toString());
+            }
+
+            //It should submit to server, here just save temporarily
+            function submitOrder()
+            {
+                //after the order is submitted, the selected seats cannot be available
+                for(let i = 0; i < tempBookingInfo.bookInfo.NuiBoat.length; i++)
+                {
+                    submittedBookingInfo.addSeat("NuiBoat", tempBookingInfo.bookInfo.NuiBoat[i].seatNumber, tempBookingInfo.bookInfo.NuiBoat[i].price, false);
+                }
+                for(let i = 0; i < tempBookingInfo.bookInfo.TereBoat.length; i++)
+                {
+                    submittedBookingInfo.addSeat("TereBoat", tempBookingInfo.bookInfo.TereBoat[i].seatNumber, tempBookingInfo.bookInfo.TereBoat[i].price, false);
+                }  
+                for(let i = 0; i < tempBookingInfo.bookInfo.Food.length; i++)
+                {
+                    submittedBookingInfo.addMenuItem(tempBookingInfo.bookInfo.Food[i].foodName, tempBookingInfo.bookInfo.Food[i].count)
+                }          
+            }
+
+            function updateDeparturePage()
+            {
+
+            }
+
+            function updateBoatPage()
+            {
+                let seats = $("#TereBoat").find('.seat');
+                seats.each(function() {
+                    //$(this).removeClass("selected");
+                    for(let i = 0; i < submittedBookingInfo.bookInfo.TereBoat.length; i++)
+                    {
+                        if(submittedBookingInfo.bookInfo.TereBoat[i].seatNumber == $(this).text())
+                        {
+                            $(this).removeClass("available");
+                            $(this).addClass("seatUnavailable");
+                            break;
+                        }
+                    }
+                })
+                seats = $("#NuiBoat").find('.seat');
+                seats.each(function() {
+                    //$(this).removeClass("selected");
+                    for(let i = 0; i < submittedBookingInfo.bookInfo.NuiBoat.length; i++)
+                    {
+                        if(submittedBookingInfo.bookInfo.NuiBoat[i].seatNumber == $(this).text())
+                        {
+                            $(this).removeClass("available");
+                            $(this).addClass("seatUnavailable");
+                            break;
+                        }
+                    }
+                })
+                clearSelectedSeats("NuiBoat");
+                clearSelectedSeats("TereBoat");
+                setSelectInfo($("#boat").val());
+                // $("#selectedSeats").text("Selected Seats: ");
+                // $("#seatsPrice").text("Seats Price: " + "0");
+            }
+            function updateMenuPage()
+            {
+                tempBookingInfo.clearFood();
+
+                let foodItems = $(".food-container").find('.foodItemCount');
+                foodItems.each(function(){
+                    $(this).text("0");
+                })
+
+                $("#foodPrice").text("Price: " + "$" + tempBookingInfo.getMenuItemsTotalPrice().toString());
+            }
+
+            function checkInputsForCurrentPage()
+            {
+                let qualified = true;
+                let msg = "";
+                switch(pages[currentPage])
+                {
+                    case "#page1":
+                        if($("#datepicker").val() == "" || $("#NumberOfPeople").val() == "")
+                        {
+                            qualified = false;
+                            msg = "You need to input the information to continue.";
+                        }
+                        // alert("2222");
+                        break;
+                    case "#page2":
+                        break;
+                    case "#page3":
+                        break;
+                }
+                if(qualified == false)
+                    alert(msg);
+                return qualified;
+            }
+
+
+            function setSelectInfo(boatName)
+            {
+                $("#selectedSeats").text("Selected Seats: " + tempBookingInfo.selectedSeatsToString(boatName));
+                $("#seatsPrice").text("Seats Price: " + tempBookingInfo.getSeatsTotalPrice(boatName));
+                if(boatName == "TereBoat")
+                {
+                    $("#boatImage").attr("src", "image/Tere.jpg");
+                }
+                else
+                {
+                    $("#boatImage").attr("src", "image/Nui.jpg");
+                }
+            }
+
+            $('.seat.available').click(function () {
+                //because the seat's class will be added or removed dynamically, so those seats without available class can also trigger the click event. Another method
+                //is to use delegation, which means let the seat container deal with check work.
+                if ($(this).hasClass('seatUnavailable')) 
+                    return;
+  
+                $(this).toggleClass('selected');
+                let boatName = $("#boat").val();
+                let seatNumber = $(this).text();
+                if($(this).hasClass("selected"))
+                {
+                    tempBookingInfo.addSeat(boatName, seatNumber);
+                }
+                else
+                {
+                    tempBookingInfo.cancelSeat(boatName, seatNumber);
+                }
+                setSelectInfo(boatName);
+            })
+
+            $("#boat").change(function(){
+                let needClearBoat;
+                if($(this).val() == "TereBoat")
+                {
+                    $("#TereBoat").css("display", "block");
+                    $("#NuiBoat").css("display", "none");
+                    needClearBoat = "NuiBoat";
+                    //the selected seats are only for one boat, selected seats for the other boat will be cancelled.
+                    //tempBookingInfo.bookInfo.NuiBoat.splice(0, tempBookingInfo.bookInfo.NuiBoat.length)
+                }
+                else if($(this).val() == "NuiBoat")
+                {
+                    $("#TereBoat").css("display", "none");
+                    $("#NuiBoat").css("display", "block");
+                    needClearBoat = "TereBoat";
+                    //tempBookingInfo.bookInfo.TereBoat.splice(0, tempBookingInfo.bookInfo.TereBoat.length)
+                }
+                clearSelectedSeats(needClearBoat);
+                setSelectInfo($(this).val());
+            })
+
+            function clearSelectedSeats(boatName)
+            {
+                let seats;
+                if(boatName == "NuiBoat")
+                {
+                    //tempBookingInfo.bookInfo.NuiBoat.splice(0, tempBookingInfo.bookInfo.NuiBoat.length)
+                    seats = $("#NuiBoat").find('.seat');
+                }
+                else if(boatName == "TereBoat")
+                {
+                    //tempBookingInfo.bookInfo.TereBoat.splice(0, tempBookingInfo.bookInfo.TereBoat.length)
+                    seats = $("#TereBoat").find('.seat');
+                }
+                seats.each(function() {
+                    if($(this).hasClass("selected"))
+                        $(this).removeClass("selected");
+                })
+
+                tempBookingInfo.clearSeats(boatName);
+            }
+            
+            $(".addMenuItem").click(function(){
+                let menuItem = $(this).parent().prev('div').children('h4.foodName').first();
+                let itemCountElement = $(this).siblings('div.foodItemCount').first();
+                let count = parseInt(itemCountElement.text(), 10);
+                ++count;
+                itemCountElement.text(count.toString()); 
+
+                tempBookingInfo.addMenuItem(menuItem.text(), 1);
+                
+                $("#foodPrice").text("Price: " + "$" + tempBookingInfo.getMenuItemsTotalPrice().toString());
+                // alert($("#foodPrice").text());
+            })
+
+            $(".minusMenuItem").click(function(){
+                let menuItem = $(this).parent().prev('div').children('h4.foodName').first();
+                let itemCountElement = $(this).siblings('div.foodItemCount').first();
+                let count = parseInt(itemCountElement.text(), 10);
+                count = count <= 0 ? 0 : --count;
+                itemCountElement.text(count.toString());
+
+                tempBookingInfo.minusMenuItem(menuItem.text(), 1);
+
+                $("#foodPrice").text("Price: " + "$" + tempBookingInfo.getMenuItemsTotalPrice().toString());
+                // alert($("#foodPrice").text());
+            })
+
+            class Food{
+                constructor(foodName, count, price)
+                {
+                    this.foodName = foodName;
+                    this.count = count;
+                    this.price =  price; 
+                }
+                add(num)
+                {
+                    this.count += num;
+                }
+                minus(num)
+                {
+                    this.count -= num;
+                    if(this.count < 0)
+                        this.count = 0;
+                }
+                static singleMenuItemPrice(foodName)
+                {
+                    let price = 0;
+                    switch(foodName.trim())
+                    {
+                        case "Hamburger":
+                            price = 20;
+                            break;
+                        case "Vegetarian pasta":
+                            price = 20;
+                            break;
+                        case "Fusilli pasta salad":
+                            price = 25;
+                            break;
+                        case "Burritos":
+                            price = 25;
+                            break;
+                        case "Noodle":
+                            price = 25;
+                            break;
+                        case "Fried chicken liver":
+                            price = 30;
+                            break;
+                        case "Pizza":
+                            price = 30;
+                            break;
+                        case "Grilled chicken":
+                            price = 30;
+                            break;
+                    }
+                    return price;
+                }
+            }
+
+            class Seat{
+                 constructor(seatNumber, price, available)
+                 {       
+                    // this.index = index;
+                    this.seatNumber = seatNumber;
+                    this.price = price;         
+                    this.available = available;
+                }
+                static singleSeatPrice(seatNumber)
+                {
+                    let price = 20;
+                    let tempSeatNumber = seatNumber.trim();
+                    if(tempSeatNumber.length >= 3)
+                        return price;
+                    let row = tempSeatNumber.slice(0, 1)
+                    if(row == "1" || row == "2")
+                        price = 30;
+                    else if(row == "3" || row == "4" || row == "5")
+                        price = 25;
+                    else
+                        price = 20;
+                    
+                    return price;
+                }
+
+                // getAvailable()
+                // {
+                //     return this.available;
+                // }
+                getPrice()
+                {
+                    return this.price;
+                }
+                getSeatNumber()
+                {
+                    return this.seatNumber;
+                }
+                // getIndex()
+                // {
+                //     return this.index;
+                // }
+            }
+
+            class BookingInfo{
+                constructor(){
+                    this.bookInfo = {
+                        // date: date,
+                        // time: time,
+                        TereBoat:[],
+                        NuiBoat:[],
+                        Food:[],
+                    }  
+                }
+                // alert("== " + price.toString() + " " + boatName + " " + seatNumber);
+                addSeat(boatName, seatNumber, price = 20, available = true){              
+                    price = Seat.singleSeatPrice(seatNumber);       
+                    this.addSeat2(boatName, new Seat(seatNumber, price, available));
+                }
+
+                addSeat2(boatName, seat)
+                {
+                    if(boatName == "TereBoat")
+                    {
+                        this.bookInfo.TereBoat.push(seat);
+                    }
+                    else if(boatName == "NuiBoat")
+                    {
+                        this.bookInfo.NuiBoat.push(seat);
+                    }               
+                }
+
+                cancelSeat(boatName, seatNumber)
+                {
+                    let seats;
+                    if(boatName == "TereBoat")
+                    {
+                        seats = this.bookInfo.TereBoat;
+                    }
+                    else if(boatName == "NuiBoat")
+                    {
+                        seats = this.bookInfo.NuiBoat;
+                    }
+                    for(let i = 0; i < seats.length; i++)
+                    {
+                        if(seats[i].seatNumber == seatNumber)
+                        {
+                            seats.splice(i, 1);
+                            break;
+                        }
+                    }
+                }
+                clearSeats(boatName)
+                {
+                    if(boatName == "NuiBoat")
+                    {
+                        this.bookInfo.NuiBoat.splice(0, this.bookInfo.NuiBoat.length)
+                    }
+                    else if(boatName == "TereBoat")
+                    {
+                        this.bookInfo.TereBoat.splice(0, this.bookInfo.TereBoat.length)
+                    }
+                }
+                clearFood()
+                {
+                    this.bookInfo.Food.splice(0, this.bookInfo.Food.length);
+                }
+                // will not add the price of 2 different types of boat, because for most people they choose only one boat. If adding 2 boats' price once, many customers will be confused.
+                getSeatsTotalPrice(boatName)
+                {
+                    let totalPrice = 0;
+                    let seats;
+                    if(boatName == "TereBoat")
+                    {
+                        seats = this.bookInfo.TereBoat;
+                    }
+                    else if(boatName == "NuiBoat")
+                    {
+                        seats = this.bookInfo.NuiBoat;
+                    }
+                    for(let i = 0; i < seats.length; i++)
+                    {
+                        totalPrice += seats[i].price;
+                    }
+                    return totalPrice;
+                }
+
+
+                selectedSeatsToString(boatName)
+                {
+                    let seats;
+                    let strSelectedSeats = "";
+                    if(boatName == "TereBoat")
+                    {
+                        seats = this.bookInfo.TereBoat;
+                    }
+                    else if(boatName == "NuiBoat")
+                    {
+                        seats = this.bookInfo.NuiBoat;
+                    }
+                    for(let i = 0; i < seats.length; i++)
+                    {
+                        strSelectedSeats += seats[i].seatNumber + " ";
+                    }
+                    return strSelectedSeats;
+                }
+                //if storing it in memory, the item should be added to the existing item, if any. In practice, I think when users choose to confirm the order, the related order information
+                //should be submitted to remote server, so there is no need to store the information in memory multi times.
+                addMenuItem(item, count)
+                {
+                    let index = this.isMenuItemExist(item);
+                    if(index < 0)
+                    {
+                        this.bookInfo.Food.push(new Food(item, count, Food.singleMenuItemPrice(item)));
+                    }
+                    else
+                    {
+                        this.bookInfo.Food[index].count += count;                     
+                    }
+                }
+
+                minusMenuItem(item, count)
+                {
+                    let index = this.isMenuItemExist(item);
+                    if(index < 0)
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        this.bookInfo.Food[index].count -= count;
+                        if(this.bookInfo.Food[index].count <= 0)
+                            this.bookInfo.Food.splice(index, 1);
+                    }                   
+                }
+                getMenuItemsTotalPrice()
+                {
+                    let totalPrice = 0;
+                    for(let i = 0; i < this.bookInfo.Food.length; i++)
+                    {              
+                        totalPrice += this.bookInfo.Food[i].price * this.bookInfo.Food[i].count;
+                    }
+                    
+                    return totalPrice;
+                }
+                isMenuItemExist(item)
+                {
+                    for(let i = 0; i < this.bookInfo.Food.length; i++)
+                    {
+                        if(this.bookInfo.Food[i].foodName == item)
+                        {
+                            return i;
+                        }
+                    }
+                    
+                    return -1;
+                }
+            }
+            let submittedBookingInfo = new BookingInfo();
+            let tempBookingInfo = new BookingInfo();
+        });
+    </script>
+    <style>
+        #scenery{
+            width: 100%;
+            height: 70vh;
+            margin:0px;
+        }
+        #departure{
+            width: 100%;           
+            height: 30vh;
+            background-color: lightgreen;
+            margin: 0px;
+        }
+        button.navigation{
+            position: fixed;
+            bottom:20px;
+            width: 70px;
+            height: 30px;
+            color:red;
+        }
+        #next{
+            right:20px;
+        }
+        #previous{
+            left:20px;
+            display: none;
+        }
+        #confirmOrder{
+            left:45%;
+            display: none;
+        }
+        #closeOrder{
+            left:45%;
+            display: none;
+        }
+        
+        #boat{
+            position: relative;
+            top:5%;
+            left: 45%;
+            
+        }
+        #page2{
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-color: lightyellow;
+        }
+        .boatMatrix{
+            position:absolute;
+            top:100px;
+            left:10%;
+        }
+        #boatImage{
+            position: absolute;
+            right:10%;
+            top:100px;
+            height:70%;
+            width: 45%;
+        }
+        /* #TereBoat{
+
+        }
+        #NuiBoat{
+            position: absolute;
+            top:100px;
+            left:10%;
+        } */
+        #seatsInfo{
+            position: absolute;
+            top:50px;
+            left:10%;
+      }
+
+        .seat {
+        position: relative;
+        display: inline-block;
+        width: 30px;
+        height: 30px;
+        margin: 5px;
+        border-radius: 5px;
+        background-color: lightblue;
+        text-align: center;
+        line-height: 30px;
+        cursor: pointer;
+      }
+      .seat.available:hover {
+        background-color: yellow;
+        /* color: #fff; */
+      }
+      .selected {
+        background-color: rgb(47, 255, 0) !important;
+        color: #fff;
+      }
+      .seatUnavailable{
+        background-color: #ccc;
+      }
+
+
+    .food-container {
+        display: grid;
+        grid-template-columns:25% 25% 25% 25%;
+        grid-gap: 10px;
+    }
+
+    .food-item {
+        position: relative;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        /* padding: 10px; */
+    }
+
+    .food-item img {
+        width: 100%;
+        height: 65%;
+    }
+
+    .food-description {
+        margin-top: 5px;
+
+    }
+
+    .food-description h4 {
+        margin: 0;
+        /* font-size: 18px; */
+    }
+
+    .food-description p {
+        margin: 0;
+        color: #888;
+    }
+    .foodNum{
+        position: absolute;
+        bottom: 0;
+        margin-bottom:2px;
+    }
+    .menuItemCountImg{
+        max-width: 15px;
+        max-height:15px;
+        
+    }
+    .foodItemCount{
+        display: inline-block; 
+        width:25px;
+        text-align: center;
+    }
+    .foodNumInfo{
+        position: absolute;
+        bottom: 0;
+        margin-bottom:2px;
+    }
+    #orderForm{
+        background-color: lightyellow;
+        display: flex;
+        justify-content: center;
+    }
+    </style>
+</head>
+<body>
+    <div id="page1">
+        <div><img id="scenery" src="image/cruise1.png" alt = "Image 1"></div>
+        <div id="departure"><br>
+            <span>Departure:  </span>
+            <input type="text" id="datepicker">
+            <select id="departureTime">
+                <option value="10am">10 am</option>
+                <option value="2am">2 pm</option>
+            </select>
+            <img  id="weatherImg"><span id = "temperature"></span><br><br>
+            <label for="NumberOfPeople">Number of people: </label>
+            <input type="number" id="NumberOfPeople" name = "NumberOfPeople" value = "1" min="1" max="15">
+        </div>
+    </div>
+    <div id="page2" style="display: none;">
+        <div>
+            <select id="boat">
+                <option value="TereBoat">Tere Boat</option>
+                <option value="NuiBoat">Nui Boat</option>
+            </select>
+        </div>   
+        <div id="TereBoat" class = "boatMatrix">
+            <div class="row" style="padding-left: 45px">                
+                <div class="seat available">1B</div>
+                <div class="seat available">1C</div>
+                <div class="seat available">1D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">1E</div>
+                <div class="seat available">1F</div>
+                <div class="seat available">1G</div>
+            </div>
+            <div class="row" style="padding-left: 45px">                
+                <div class="seat available">2B</div>
+                <div class="seat available">2C</div>
+                <div class="seat available">2D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">2E</div>
+                <div class="seat available">2F</div>
+                <div class="seat available">2G</div>
+            </div>
+            <div class="row">
+                <div class="seat available">3A</div>
+                <div class="seat available">3B</div>
+                <div class="seat available">3C</div>
+                <div class="seat available">3D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">3E</div>
+                <div class="seat available">3F</div>
+                <div class="seat available">3G</div>
+                <div class="seat available">3H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">4A</div>
+                <div class="seat available">4B</div>
+                <div class="seat available">4C</div>
+                <div class="seat available">4D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">4E</div>
+                <div class="seat available">4F</div>
+                <div class="seat available">4G</div>
+                <div class="seat available">4H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">5A</div>
+                <div class="seat available">5B</div>
+                <div class="seat available">5C</div>
+                <div class="seat available">5D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">5E</div>
+                <div class="seat available">5F</div>
+                <div class="seat available">5G</div>
+                <div class="seat available">5H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">6A</div>
+                <div class="seat available">6B</div>
+                <div class="seat available">6C</div>
+                <div class="seat available">6D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">6E</div>
+                <div class="seat available">6F</div>
+                <div class="seat available">6G</div>
+                <div class="seat available">6H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">7A</div>
+                <div class="seat available">7B</div>
+                <div class="seat available">7C</div>
+                <div class="seat available">7D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">7E</div>
+                <div class="seat available">7F</div>
+                <div class="seat available">7G</div>
+                <div class="seat available">7H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">8A</div>
+                <div class="seat available">8B</div>
+                <div class="seat available">8C</div>
+                <div class="seat available">8D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">8E</div>
+                <div class="seat available">8F</div>
+                <div class="seat available">8G</div>
+                <div class="seat available">8H</div>
+            </div>
+            <div class="row" style="padding-left: 45px">                
+                <div class="seat available">9B</div>
+                <div class="seat available">9C</div>
+                <div class="seat available">9D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">9E</div>
+                <div class="seat available">9F</div>
+                <div class="seat available">9G</div>
+            </div>
+        </div>
+        <div id="NuiBoat" class = "boatMatrix" style="display: none;">
+            <div class="row" style="padding-left: 90px">                
+                <div class="seat available">1C</div>
+                <div class="seat available">1D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">1E</div>
+                <div class="seat available">1F</div>
+            </div>
+            <div class="row" style="padding-left: 90px">                
+                <div class="seat available">2C</div>
+                <div class="seat available">2D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">2E</div>
+                <div class="seat available">2F</div>
+            </div>
+            <div class="row" style="padding-left: 45px">
+                <div class="seat available">3B</div>
+                <div class="seat available">3C</div>
+                <div class="seat available">3D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">3E</div>
+                <div class="seat available">3F</div>
+                <div class="seat available">3G</div>
+            </div>
+            <div class="row" style="padding-left: 45px">
+                <div class="seat available">4B</div>
+                <div class="seat available">4C</div>
+                <div class="seat available">4D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">4E</div>
+                <div class="seat available">4F</div>
+                <div class="seat available">4G</div>
+            </div>
+            <div class="row">
+                <div class="seat available">5A</div>
+                <div class="seat available">5B</div>
+                <div class="seat available">5C</div>
+                <div class="seat available">5D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">5E</div>
+                <div class="seat available">5F</div>
+                <div class="seat available">5G</div>
+                <div class="seat available">5H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">6A</div>
+                <div class="seat available">6B</div>
+                <div class="seat available">6C</div>
+                <div class="seat available">6D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">6E</div>
+                <div class="seat available">6F</div>
+                <div class="seat available">6G</div>
+                <div class="seat available">6H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">7A</div>
+                <div class="seat available">7B</div>
+                <div class="seat available">7C</div>
+                <div class="seat available">7D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">7E</div>
+                <div class="seat available">7F</div>
+                <div class="seat available">7G</div>
+                <div class="seat available">7H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">8A</div>
+                <div class="seat available">8B</div>
+                <div class="seat available">8C</div>
+                <div class="seat available">8D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">8E</div>
+                <div class="seat available">8F</div>
+                <div class="seat available">8G</div>
+                <div class="seat available">8H</div>
+            </div>
+            <div class="row">
+                <div class="seat available">9A</div>
+                <div class="seat available">9B</div>
+                <div class="seat available">9C</div>
+                <div class="seat available">9D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">9E</div>
+                <div class="seat available">9F</div>
+                <div class="seat available">9G</div>
+                <div class="seat available">9H</div>
+            </div>            
+            <div class="row">
+                <div class="seat available">10A</div>
+                <div class="seat available">10B</div>
+                <div class="seat available">10C</div>
+                <div class="seat available">10D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">10E</div>
+                <div class="seat available">10F</div>
+                <div class="seat available">10G</div>
+                <div class="seat available">10H</div>
+            </div>            
+            <div class="row">
+                <div class="seat available">11A</div>
+                <div class="seat available">11B</div>
+                <div class="seat available">11C</div>
+                <div class="seat available">11D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">11E</div>
+                <div class="seat available">11F</div>
+                <div class="seat available">11G</div>
+                <div class="seat available">11H</div>
+            </div>
+            <div class="row" style="padding-left: 45px">                
+                <div class="seat available">12B</div>
+                <div class="seat available">12C</div>
+                <div class="seat available">12D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">12E</div>
+                <div class="seat available">12F</div>
+                <div class="seat available">12G</div>
+            </div>
+            <div class="row" style="padding-left: 45px">                
+                <div class="seat available">13B</div>
+                <div class="seat available">13C</div>
+                <div class="seat available">13D</div>
+                <div style="width:45px;display: inline-block;"></div>
+                <div class="seat available">13E</div>
+                <div class="seat available">13F</div>
+                <div class="seat available">13G</div>
+            </div>
+        </div>
+        <br>
+        <div id = "seatsInfo">
+            <div id = "selectedSeats">Selected Seats: </div>
+            <div id = "seatsPrice">Seats Price: 0</div>
+        </div> 
+        <div><img id="boatImage" src="image/Tere.jpg" alt = "Tere"></div>
+    </div>
+    <div id="page3" style="display: none;">
+        <div>
+            <h3 style="text-align: center;">Menu</h3>
+            <p id ="foodPrice" style="text-align: center;">Price: 0</p>
+        </div>
+        <div class="food-container">
+            <div class="food-item">
+                <img src="image/food1.png" alt="Food Image 1">
+                <div class="food-description">
+                    <h4 class="foodName">Hamburger</h4><p class="menuItemPrice">$20</p>
+                    <p>with juicy beef burger, cheese, tomato, and red onion.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>
+            </div>
+            <div class="food-item">
+                <img src="image/food2.png" alt="Food Image 2">
+                <div class="food-description">
+                    <h4 class="foodName">Vegetarian pasta</h4><p class="menuItemPrice">$20</p>
+                    <p>with mushrooms and aubergines, eggplants. italian food. vegan meal.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+            <div class="food-item">
+                <img src="image/food3.png" alt="Food Image 3">
+                <div class="food-description">
+                    <h4 class="foodName">Fusilli pasta salad</h4><p class="menuItemPrice">$25</p>
+                    <p>with avocado tomatoes fresh green lettuce red onion and mustard.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+            <div class="food-item">
+                <img src="image/food4.png" alt="Food Image 4">
+                <div class="food-description">
+                  <h4 class="foodName">Burritos</h4><p class="menuItemPrice">$25</p>
+                  <p>wraps with minced beef and vegetables</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>            
+            <div class="food-item">
+                <img src="image/food5.png" alt="Food Image 5">
+                <div class="food-description">
+                    <h4 class="foodName">Noodle</h4><p class="menuItemPrice">$25</p>
+                    <p>with red roasted pork and wonton</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+            <div class="food-item">
+                <img src="image/food6.png" alt="Food Image 6">
+                <div class="food-description">
+                    <h4 class="foodName">Fried chicken liver</h4><p class="menuItemPrice">$30</p>
+                    <p>with vegetables and garnish of mashed potatoes.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+            <div class="food-item">
+                <img src="image/food7.png" alt="Food Image 7">
+                <div class="food-description">
+                    <h4 class="foodName">Pizza</h4><p class="menuItemPrice">$30</p>
+                    <p>with salami, tomatoes, olives and cheese on a dough with whole wheat flour.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+            <div class="food-item">
+                <img src="image/food8.png" alt="Food Image 8">
+                <div class="food-description">
+                    <h4 class="foodName">Grilled chicken</h4><p class="menuItemPrice">$30</p>
+                    <p>with a salad, tomatoes, chilies cut into pieces and sauce.</p>
+                </div>
+                <div class="foodNumInfo">
+                    <img class = "menuItemCountImg minusMenuItem" src="image/Minus.png" alt = "minus"><div class = "foodItemCount">0</div><img  class = "menuItemCountImg addMenuItem" src="image/Add.png" alt = "add">
+                </div>            
+            </div>
+        </div>
+    </div>
+    <div id = "orderForm" style="display: none;">
+        <div>
+            <h3>Summary</h3>
+            <br>
+            <h4>Departure</h4>
+            <p id = "timeForSummary">time: </p>
+            <p id = "numOfPeopleForSummary">number of people: </p>
+            
+            <h4>Seats</h4>
+            <p id = "boatNameForSummary">boatName: </p>
+            <p id = "selectedSeatForSummary">selectedSeat: </p>
+            <p id = "ticketPriceForSummary">ticket price: </p> 
+
+            <h4>Food</h4>
+            <div id = "foodListForSummary"></div>          
+            <br>
+
+            <h4 id = "totalPriceForSummary">Total: </h4>
+        </div>
+
+    </div>
+    <div>
+        <button id="next" class="navigation">Next</button>
+        <button id="previous" class="navigation">Previous</button>
+        <button id="confirmOrder" class ="navigation">Confirm</button>
+        <button id="closeOrder" class ="navigation">Close</button>
+    </div>
+</body>
+</html>
